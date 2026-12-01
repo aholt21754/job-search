@@ -85,7 +85,10 @@ The project has a second purpose: it is a **public portfolio piece** that shows 
 
 ### 5.1 Agents and steps
 
-- **Pull agent.** Fetches postings from the sources and normalizes them (company, title, URL, IDs, location text, salary text, posted date, full description). In the MVP the only source is the **public job-board APIs of Greenhouse, Lever and Ashby**, queried for a **company watch list** stored in the database. These are official, unauthenticated read APIs, so there is no scraping or rate-limit fight with a search engine.
+- **Pull agent.** Fetches postings from the sources and normalizes them (company, title, URL, IDs, location text, salary text, posted date, full description). MVP sources:
+  - **Employer ATS boards:** the public job-board APIs of Greenhouse, Lever and Ashby, queried for a **company watch list** stored in the database. These are official, unauthenticated read APIs.
+  - **Google Jobs through SerpApi:** the search-style source, closest to a LinkedIn search (Google Jobs gathers listings from LinkedIn, job boards and career sites). SerpApi's free plan is 250 searches a month (about 12 per weekday), so queries are few and fixed. SerpApi is an outside service with its own API key and its own ADR.
+- **Resolve to the employer's posting.** A lead from search (or from `add_role`) gives a company and title; the pipeline looks up the same role on the employer's Greenhouse, Lever or Ashby board and uses that full description, which is also the most reliable statement of location. A company found this way is added to the watch list. Roles on Workday, iCIMS and similar systems, or posted only on LinkedIn, are not resolved; this is accepted because the owner prefers startups, which mostly use Greenhouse, Lever and Ashby. Unresolved leads are kept with a note if the search result's own description is enough to score, otherwise dropped and counted. LinkedIn has no job-search API for job seekers (its Job Posting API is partner-only and for posting), and scraping LinkedIn is an anti-goal, so LinkedIn job-alert emails are not used.
 - **Screen (deterministic code, no model).** Drops excluded companies, excluded recruiters, known reposts or dismissed roles, and duplicates already in the pipeline, using normalized names and job IDs (case-insensitive, punctuation and Inc/LLC ignored). Applies the salary floor when a salary is parseable. Only survivors reach the model, which keeps cost down.
 - **Location step (LLM).** Reads the whole posting, not just the location field, and returns structured output: arrangement (`remote_us`, `hybrid`, `onsite`, `unclear`), cities, any conflict between the label and the text, and the quoted evidence sentence. Postings that fail the location rule stop here and are recorded with the reason.
 - **Score agent (LLM).** Applies the ranking rubric (total out of 35, High / Medium / Low, breakdown, key gaps) and picks a **starting resume** from the standard type resumes. Its output is structured; it has **no tools that write data**. The pipeline code, not the model, writes the result.
@@ -127,10 +130,10 @@ MVP tools:
 
 | Phase | Delivers | Done when |
 |---|---|---|
-| **0. Spike** (throwaway) | Aurora Serverless v2 at 0 ACUs + Data API from a Lambda outside a VPC | Resume-from-pause works through the Data API; wake time and a month's cost estimate measured |
-| **1. MVP** | Infrastructure as code with tags and budget; database schema and one-time import; daily run (ATS APIs → screen → location → score → type resume → To Apply / To Do); local MCP with the MVP tools; location golden-set evals and rule checks in CI; funnel and cost recording; failure alert | The owner works the day's To Apply list from Claude desktop with the computer off overnight, and logs applications and status changes there instead of the Sheet |
+| **0. Spikes** (throwaway) | (a) Aurora Serverless v2 at 0 ACUs + Data API from a Lambda outside a VPC. (b) SerpApi Google Jobs queries plus resolving to employer ATS boards | (a) Resume-from-pause works through the Data API; wake time and a month's cost estimate measured. (b) Manager roles found per day, and the share resolved to a full employer description, measured over a few days |
+| **1. MVP** | Infrastructure as code with tags and budget; database schema and one-time import; daily run (SerpApi search + ATS watch list → resolve to employer posting → screen → location → score → type resume → To Apply / To Do); local MCP with the MVP tools; location golden-set evals and rule checks in CI; funnel and cost recording; failure alert | The owner works the day's To Apply list from Claude desktop with the computer off overnight, and logs applications and status changes there instead of the Sheet |
 | **2. Remote MCP** | OAuth, streamable HTTP transport | Works from Claude web and phone |
-| **3+ (order to be set in the backlog)** | More sources (LinkedIn job-alert emails read from Gmail; VC portfolio boards; Google site search if it can run within limits; SimpleApply if an allowed method exists); posting-age rescoring; company lookup; resume and cover-letter agent with LLM-as-judge evals; scheduled No Response check | Each is its own backlog feature |
+| **3+ (order to be set in the backlog)** | More sources (VC portfolio boards; Adzuna's official API as a lead source; SimpleApply if an allowed method exists); posting-age rescoring; company lookup; resume and cover-letter agent with LLM-as-judge evals; scheduled No Response check | Each is its own backlog feature |
 
 During Phase 1 the owner may keep using the current Claude project for sources and resume work not yet ported. The database becomes the source of truth at the MVP cut-over; the Sheet is frozen from then on (no two-way sync).
 
@@ -188,7 +191,7 @@ Every prompt has a version; eval results are stored per prompt version and model
 
 ## 9. Security
 
-- **Secrets:** the Anthropic API key in SSM Parameter Store (SecureString, standard tier); database credentials in Secrets Manager as the Data API requires. Nothing in environment variables in the repo; `.env.example` lists names only.
+- **Secrets:** the Anthropic and SerpApi API keys in SSM Parameter Store (SecureString, standard tier); database credentials in Secrets Manager as the Data API requires. Nothing in environment variables in the repo; `.env.example` lists names only.
 - **Deploys:** GitHub Actions assumes an AWS role through **OIDC**; no long-lived AWS keys anywhere. The deploy role is limited to this project's stacks.
 - **Least privilege:** each Lambda has its own role. The MCP server's role can only run statements on this cluster. Dashboard queries use a read-only database user limited to views.
 - **Untrusted input:** postings are data, never instructions. They are passed to the model inside clearly delimited blocks; model outputs are schema-validated; models have no write tools; the pipeline code decides what is written. Adversarial evals prove it.
@@ -207,6 +210,7 @@ Every prompt has a version; eval results are stored per prompt version and model
 | 0007 | Personal data in AWS: extends ADR-0003 (what may live in AWS, encryption, backups, logging rules) |
 | 0008 | Observability and cost: tagging standard, budget, `llm_calls` recording, Powertools |
 | 0009 | MCP interface: local stdio first, remote with OAuth later; tool layer independent of transport |
+| 0010 | Job sources: employer ATS APIs plus SerpApi Google Jobs; no LinkedIn scraping or alert emails |
 
 ## 11. Left to the builder
 
@@ -219,7 +223,8 @@ Every prompt has a version; eval results are stored per prompt version and model
 
 ## 12. Open items
 
-1. Run the Phase 0 spike: Data API resume-from-pause and real monthly cost.
-2. Check which AWS free-tier program the account is on.
-3. Confirm whether the owner's Anthropic account type offers the usage and cost Admin API (otherwise the Console view is the cross-check).
-4. Find out whether SimpleApply offers an allowed way to read matches from a server.
+1. Run the Phase 0 spikes: Data API resume-from-pause and real monthly cost; SerpApi yield and resolve rate.
+2. Confirm that Google Jobs searches count against SerpApi's free 250-a-month allowance.
+3. Check which AWS free-tier program the account is on.
+4. Confirm whether the owner's Anthropic account type offers the usage and cost Admin API (otherwise the Console view is the cross-check).
+5. Find out whether SimpleApply offers an allowed way to read matches from a server.
