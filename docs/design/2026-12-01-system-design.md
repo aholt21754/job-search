@@ -223,7 +223,7 @@ Every prompt has a version; eval results are stored per prompt version and model
 
 ## 12. Open items
 
-1. Run the Phase 0 spikess: Data API resume-from-pause and real monthly cost; SerpApi yield and resolve rate.
+1. Run the Phase 0 spikes: Data API resume-from-pause and real monthly cost; SerpApi yield and resolve rate.
 2. Confirm that Google Jobs searches count against SerpApi's free 250-a-month allowance.
 3. Check which AWS free-tier program the account is on.
 4. Confirm whether the owner's Anthropic account type offers the usage and cost Admin API (otherwise the Console view is the cross-check).
