@@ -126,24 +126,24 @@ MVP tools:
 
 **Phase 2: remote access.** The same tools served over streamable HTTP from Lambda behind API Gateway, with OAuth sign-in, so Claude on the web and phone can use them. Design the tool layer in Phase 1 so the transport can be swapped without rewriting the tools.
 
-## 6. Phases
+## 6. Phases and features
 
-| Phase | Delivers | Done when |
-|---|---|---|
-| **0. Spikes** (throwaway) | (a) Aurora Serverless v2 at 0 ACUs + Data API from a Lambda outside a VPC. (b) SerpApi Google Jobs queries plus resolving to employer ATS boards | (a) Resume-from-pause works through the Data API; wake time and a month's cost estimate measured. (b) Manager roles found per day, and the share resolved to a full employer description, measured over a few days |
-| **1. MVP** | Infrastructure as code with tags and budget; database schema and one-time import; daily run (SerpApi search + ATS watch list → resolve to employer posting → screen → location → score → type resume → To Apply / To Do); local MCP with the MVP tools; location golden-set evals and rule checks in CI; funnel and cost recording; failure alert | The owner works the day's To Apply list from Claude desktop with the computer off overnight, and logs applications and status changes there instead of the Sheet |
-| **2. Remote MCP** | OAuth, streamable HTTP transport | Works from Claude web and phone |
-| **3+ (order to be set in the backlog)** | More sources (VC portfolio boards; Adzuna's official API as a lead source; SimpleApply if an allowed method exists); posting-age rescoring; company lookup; resume and cover-letter agent with LLM-as-judge evals; scheduled No Response check | Each is its own backlog feature |
+Each Phase 1 feature is a **vertical slice**: it delivers something the owner can use from Claude chat, from the source of the data to the answer in chat, and the next slice builds on it. There are no separate "infrastructure", "evals" or "observability" features. Each slice carries the tests, evals, tags, alarms and cost recording for what it adds. Every feature is its own backlog row and GitHub issue, with its own spec and tasks of a day or less (ADR-0002).
 
-During Phase 1 the owner may keep using the current Claude project for sources and resume work not yet ported. The database becomes the source of truth at the MVP cut-over; the Sheet is frozen from then on (no two-way sync).
+| # | Feature | What the owner can do afterwards | Includes |
+|---|---|---|---|
+| 0 | **Choose the tech stack** | Read the decisions and the spike results | Spikes (Aurora pause and Data API; SerpApi yield and resolve rate); ADRs 0004–0010. Throwaway code only |
+| 1 | **Walking skeleton** (the setup feature) | Ask Claude desktop "when did the pipeline last run?" and get a real answer from AWS | CDK app with the tagging standard and its check; $10 budget and alerts; GitHub OIDC deploy role; Aurora cluster with `prod` and `dev` databases and a migrations step; Parameter Store; a scheduled Lambda that writes a `pipeline_runs` row; the local MCP server with `pipeline_report`; run-failed alarm by email |
+| 2 | **Score a pasted link** | Paste a Greenhouse, Lever or Ashby link into chat (`add_role`) and get a scored role in To Do or To Apply; see To Apply in chat | Fetch the employer posting; location step; score agent with type-resume pick; `config` table (rubric, location rule, salary floor, type resumes); `llm_calls` recording and cost; `list_to_apply`, `list_to_do`, `get_role`; location golden set, rule checks, adversarial and consistency evals in CI on synthetic postings. **First real use: roles found in the current Claude project are scored here instead** |
+| 3 | **Log applications and status changes** | Mark a role applied, log a status change and dismiss a role in chat. The Sheet stops being used for logging | `role_events`; `mark_applied`, `update_status` (with the No Response check), `dismiss_role`, `correct_role` and `overrides`; one-time import of applied roles and History; outcome views for dashboards |
+| 4 | **Daily watch-list pull** | Wake up to new scored roles from the company watch list without doing anything | Scheduled pull of Greenhouse, Lever and Ashby boards; screen (excluded companies and recruiters, known reposts, duplicates, salary floor); import of those lists; `pipeline_runs` funnel counts; zero-results alarm |
+| 5 | **Search source (Google Jobs via SerpApi)** | Get search-style finds every day, like a LinkedIn search, with full descriptions | SerpApi queries; resolve each lead to the employer posting; add new companies to the watch list; funnel counts per source. **MVP complete: the computer no longer needs to be on for the daily run** |
 
-### 5.4 Environments
+Order rationale: slice 2 comes before the daily pull because scoring quality (location above all) is the biggest risk and is useful on its own straight away. Slice 3 comes before the automated pulls so applications are logged in one place as soon as the database holds real roles. During slices 1–4 the owner keeps using the current Claude project for anything not yet ported. The database becomes the source of truth for logging at slice 3, and for the pipeline at slice 5. There is no two-way sync with the Sheet.
 
-Only one AWS deployment and **one Aurora cluster**, holding two databases: `prod` and `dev`. The Data API picks the database per call. A second cluster would roughly double the fixed cost against the $10 ceiling. Day-to-day development and CI run locally against made-up data; the `dev` database is for checking a deploy before it touches `prod`. *(Design call.)*
+**Phase 2: Remote MCP.** OAuth and streamable HTTP, so Claude on the web and phone can use the same tools. One feature.
 
-### 5.5 How this becomes backlog work
-
-Under ADR-0002, the first feature is **Choose the tech stack**: the Phase 0 spike plus ADRs 0004–0009. Phase 1 is then split into several features, each with its own spec and tasks of a day or less: infrastructure and cost guardrails; schema, config and import; daily pipeline; local MCP server; evals in CI. *(Process call; the exact split is settled when the specs are written.)*
+**Phase 3+ (order set in the backlog).** More sources (VC portfolio boards; Adzuna's official API as a lead source; SimpleApply if an allowed method exists); posting-age rescoring; company lookup; resume and cover-letter agent with LLM-as-judge evals; scheduled No Response check. Each is its own feature.
 
 ## 7. Evals
 
@@ -223,7 +223,7 @@ Every prompt has a version; eval results are stored per prompt version and model
 
 ## 12. Open items
 
-1. Run the Phase 0 spikes: Data API resume-from-pause and real monthly cost; SerpApi yield and resolve rate.
+1. Run the Phase 0 spikess: Data API resume-from-pause and real monthly cost; SerpApi yield and resolve rate.
 2. Confirm that Google Jobs searches count against SerpApi's free 250-a-month allowance.
 3. Check which AWS free-tier program the account is on.
 4. Confirm whether the owner's Anthropic account type offers the usage and cost Admin API (otherwise the Console view is the cross-check).
