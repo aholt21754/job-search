@@ -6,3 +6,4 @@ Statuses: `Proposed` → `Specced` → `In Progress` → `Done` | `Dropped`. See
 
 | Issue | Title | Status | Spec | PR | ADRs |
 |-------|-------|--------|------|----|------|
+| #4 | Paginate GitHub REST calls explicitly | Proposed | — | — | — |
