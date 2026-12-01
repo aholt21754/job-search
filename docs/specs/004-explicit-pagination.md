@@ -52,8 +52,8 @@ Goal: every list call fetches every page, or fails loudly. Never return a partia
 - No new libraries; no ADR needed (the change is internal to one module and easy to reverse).
 
 ## Tasks
-- #TBD Explicit page-by-page fetching in the GitHub client, with tests
-- #TBD Explicit paging in /sync-backlog, a no-`--paginate` guard test, and a CLAUDE.md gotcha
+- #7 Explicit page-by-page fetching in the GitHub client, with tests
+- #8 Explicit paging in /sync-backlog, a no-`--paginate` guard test, and a CLAUDE.md gotcha
 
 ## Acceptance Criteria
 - [ ] `scripts/workflow/github.py` makes no `--paginate` or `--slurp` calls, and its tests cover requirements 1–7.
